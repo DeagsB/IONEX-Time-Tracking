@@ -1848,8 +1848,7 @@ function getApprovalBatchFilename(
   // that single reference. Everything else (approver, period, project #) is dropped.
   const snOnly = summaryNo?.trim();
   if (snOnly) return `${sanitizeFilenamePart(snOnly)}.pdf`;
-  const codeFromKey = key.approverCode?.trim();
-  let approver: string | null = codeFromKey && codeFromKey.length > 0 ? codeFromKey : null;
+  let approver: string | null = realApproverCode(key.approverCode);
   if (!approver) {
     const pn = key.projectNumber?.trim().toLowerCase();
     if (pn) {
@@ -1890,7 +1889,7 @@ function getInvoicePdfFilename(
     const periodPart = key.periodLabel.replace(/[/\\?*:|"]/g, '_');
     return `${projectNum}_${periodPart}.pdf`;
   }
-  const approver = (key.approverCode || 'no-approver').replace(/[/\\?*:|"]/g, '_');
+  const approver = (realApproverCode(key.approverCode) || 'no-approver').replace(/[/\\?*:|"]/g, '_');
   const dateRange = getTicketDateRangeStr(tickets);
   return `${approver}_${projectNum}_${dateRange}.pdf`;
 }
@@ -1947,6 +1946,14 @@ function buildSingleLineBreakdown(
 }
 
 const NO_PO_AFE_LABEL = '(no PO/AFE/CC)';
+
+/** CNRL tickets with no approver still batch, under the '_' approverCode from getInvoiceGroupKey.
+ *  It stays non-empty so the key still reads as a CNRL period batch; this maps it back to null for display. */
+const NO_APPROVER_CODE = '_';
+function realApproverCode(code: string | null | undefined): string | null {
+  const c = code?.trim();
+  return c && c !== NO_APPROVER_CODE ? c : null;
+}
 
 /** Expense lines for invoice math: billed amount uses quantity×rate; GST may be stored separately per line. */
 type InvoiceExpenseLine = {
@@ -3146,7 +3153,6 @@ export default function Invoices() {
           },
           t.headerOverrides as { approver_po_afe?: string; approver?: string; po_afe?: string; cc?: string; other?: string; service_location?: string } | undefined
         );
-        if (!keyObj.approverCode || keyObj.approverCode === '_') continue;
         const customerIdForGrouping = singleCustomer ? selectedCustomerId! : (t.customerId ?? '');
         const projectIdForGrouping = keyObj.projectId ?? (t as ServiceTicket & { recordProjectId?: string }).recordProjectId ?? t.projectId ?? '';
         const groupingRaw = getGroupingForTicket(customerIdForGrouping, projectIdForGrouping);
@@ -4404,7 +4410,7 @@ export default function Invoices() {
 
   const getApproverForGroupKey = useCallback(
     (key: InvoiceGroupKeyWithPeriod): string | null => {
-      const code = key.approverCode?.trim();
+      const code = realApproverCode(key.approverCode);
       // Reject codes that are not real approver names:
       //   - same as periodKey (non-CNRL reuse)
       //   - "pc:<uuid>" project-completion sentinels
@@ -6333,8 +6339,8 @@ export default function Invoices() {
                         <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px', display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
                           <span>
                             <strong>Approver:</strong>{' '}
-                            <CopyableHeaderValue copyText={key.approverCode || key.approver || ''}>
-                              {key.approverCode || key.approver || '(none)'}
+                            <CopyableHeaderValue copyText={realApproverCode(key.approverCode) || key.approver || ''}>
+                              {realApproverCode(key.approverCode) || key.approver || '(none)'}
                             </CopyableHeaderValue>
                           </span>
                           <span>
@@ -8884,7 +8890,7 @@ export default function Invoices() {
                   const periodHeading = key.periodLabel || key.periodKey || key.approver || 'Batch';
                   const customerName = firstTicket?.customerName;
                   const approverDisplay = key.periodKey
-                    ? (key.approverCode && key.approverCode !== key.periodKey ? key.approverCode : null)
+                    ? (key.approverCode !== key.periodKey ? realApproverCode(key.approverCode) : null)
                     : (key.approver || null);
                   const sectionHasCustomerTitle = true; // section header above shows it in red
                   const isBatchMinimized = minimizedBatchIds.has(groupId);
@@ -9104,6 +9110,17 @@ export default function Invoices() {
                             <CopyableHeaderValue copyText={approverDisplay}>
                               <span style={{ color: 'var(--text-tertiary)' }}>Approver</span>{' '}{approverDisplay}
                             </CopyableHeaderValue>
+                          </>
+                        )}
+                        {key.approverCode === NO_APPROVER_CODE && key.periodKey && (
+                          <>
+                            <span aria-hidden>·</span>
+                            <span
+                              style={{ color: '#b45309', fontWeight: 600 }}
+                              title="These tickets have no approver. Set one on the project or on each ticket to batch them under it."
+                            >
+                              ⚠ No approver
+                            </span>
                           </>
                         )}
                         {key.cc && (
@@ -9518,8 +9535,7 @@ export default function Invoices() {
                     const periodLine = group.key.periodLabel || '';
                     const ticketCount = group.tickets.length;
                     const isUploading = uploadApprovalMutation.isPending && uploadApprovalMutation.variables?.groupId === persistId;
-                    const codeFromKey = group.key.approverCode?.trim();
-                    let approverDisplay: string | null = codeFromKey && codeFromKey.length > 0 ? codeFromKey : null;
+                    let approverDisplay: string | null = realApproverCode(group.key.approverCode);
                     if (!approverDisplay) {
                       const projNumLc = group.key.projectNumber?.toLowerCase().trim();
                       const proj = projects?.find((p) => (p.project_number || '').toLowerCase().trim() === projNumLc);
