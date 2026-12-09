@@ -40,6 +40,7 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+// eslint-disable-next-line react-refresh/only-export-components -- context module intentionally co-locates its hook
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (!context) {
@@ -49,10 +50,12 @@ export const useAuth = () => {
 };
 
 /** Invoices page: all admins and developers can access */
+// eslint-disable-next-line react-refresh/only-export-components -- auth helper shared with the provider
 export const canAccessInvoices = (user: { email?: string; role?: string } | null) =>
   user?.role === 'ADMIN' || user?.role === 'DEVELOPER';
 
 /** Expenses page: all authenticated users and admins can access */
+// eslint-disable-next-line react-refresh/only-export-components -- auth helper shared with the provider
 export const canAccessExpenses = (_user: { id?: string } | null) => true;
 
 // Development mode - bypass authentication

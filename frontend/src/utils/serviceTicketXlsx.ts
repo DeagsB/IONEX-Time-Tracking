@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
-import { ServiceTicket, getRateTypeSortOrder } from './serviceTickets';
+import { ServiceTicket } from './serviceTickets';
 import { createCellAddress } from './excelTemplateMapping';
 
 // Maximum characters per description row before wrapping to next row
@@ -337,7 +337,6 @@ function updateTotals(
   const ftAmount = ftTotal * ftRate;
   const shopOtAmount = shopOtTotal * shopOtRate;
   const fieldOtAmount = fieldOtTotal * fieldOtRate;
-  const otTotal = shopOtTotal + fieldOtTotal;
   const otAmount = shopOtAmount + fieldOtAmount;
   const grandTotal = rtAmount + ttAmount + ftAmount + otAmount + expensesTotal;
 
@@ -403,191 +402,187 @@ export async function generateExcelServiceTicket(
     unit?: string;
   }> = []
 ): Promise<Uint8Array> {
-  try {
-    // Fetch the template
-    const templateResponse = await fetch('/templates/service-ticket-template.xlsx');
-    if (!templateResponse.ok) {
-      throw new Error('Failed to fetch Excel template');
-    }
+  // Fetch the template
+  const templateResponse = await fetch('/templates/service-ticket-template.xlsx');
+  if (!templateResponse.ok) {
+    throw new Error('Failed to fetch Excel template');
+  }
 
-    const templateBytes = await templateResponse.arrayBuffer();
+  const templateBytes = await templateResponse.arrayBuffer();
 
-    // Load workbook with ExcelJS
-    const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.load(templateBytes);
+  // Load workbook with ExcelJS
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(templateBytes);
 
-    // Get the Template sheet
-    const templateSheet = workbook.getWorksheet('Template');
-    if (!templateSheet) {
-      throw new Error('Template sheet not found in workbook');
-    }
+  // Get the Template sheet
+  const templateSheet = workbook.getWorksheet('Template');
+  if (!templateSheet) {
+    throw new Error('Template sheet not found in workbook');
+  }
 
-    // Prepare row items with split descriptions
-    const rowItems = prepareRowItems(ticket.entries);
-    const maxRowsPerPage = 10; // Rows 14-23
+  // Prepare row items with split descriptions
+  const rowItems = prepareRowItems(ticket.entries);
+  const maxRowsPerPage = 10; // Rows 14-23
 
-    // Calculate how many pages we need
-    const totalPages = Math.ceil(rowItems.length / maxRowsPerPage);
+  // Calculate how many pages we need
+  const totalPages = Math.ceil(rowItems.length / maxRowsPerPage);
 
-    if (totalPages === 1) {
-      // Single page - simple case
-      fillHeaderInfo(templateSheet, ticket, 1, 1);
-      const { rtTotal, ttTotal, ftTotal, shopOtTotal, fieldOtTotal } = fillRowItems(
-        templateSheet,
-        rowItems,
-        0,
-        maxRowsPerPage
-      );
-      const { total: expensesTotal } = fillExpenses(templateSheet, expenses);
-      updateTotals(templateSheet, rtTotal, ttTotal, ftTotal, shopOtTotal, fieldOtTotal, ticket.rates, expensesTotal);
-    } else {
-      // Multi-page - need to duplicate sheets
-      let currentItemIndex = 0;
-      let cumulativeRtTotal = 0,
-        cumulativeTtTotal = 0,
-        cumulativeFtTotal = 0,
-        cumulativeShopOtTotal = 0,
-        cumulativeFieldOtTotal = 0;
+  if (totalPages === 1) {
+    // Single page - simple case
+    fillHeaderInfo(templateSheet, ticket, 1, 1);
+    const { rtTotal, ttTotal, ftTotal, shopOtTotal, fieldOtTotal } = fillRowItems(
+      templateSheet,
+      rowItems,
+      0,
+      maxRowsPerPage
+    );
+    const { total: expensesTotal } = fillExpenses(templateSheet, expenses);
+    updateTotals(templateSheet, rtTotal, ttTotal, ftTotal, shopOtTotal, fieldOtTotal, ticket.rates, expensesTotal);
+  } else {
+    // Multi-page - need to duplicate sheets
+    let currentItemIndex = 0;
+    let cumulativeRtTotal = 0,
+      cumulativeTtTotal = 0,
+      cumulativeFtTotal = 0,
+      cumulativeShopOtTotal = 0,
+      cumulativeFieldOtTotal = 0;
 
-      for (let page = 1; page <= totalPages; page++) {
-        let worksheet: ExcelJS.Worksheet;
+    for (let page = 1; page <= totalPages; page++) {
+      let worksheet: ExcelJS.Worksheet;
 
-        if (page === 1) {
-          // Use the original template sheet for first page
-          worksheet = templateSheet;
-        } else {
-          // Duplicate the template sheet for additional pages
-          // ExcelJS doesn't have a direct copy method, so we need to manually copy
-          const newSheetName = `Page ${page}`;
-          
-          // We'll load a fresh copy of the template for each additional page
-          const freshWorkbook = new ExcelJS.Workbook();
-          await freshWorkbook.xlsx.load(templateBytes);
-          const freshTemplate = freshWorkbook.getWorksheet('Template');
-          
-          if (!freshTemplate) {
-            throw new Error('Template sheet not found for page duplication');
-          }
-
-          // Add the sheet to our main workbook
-          worksheet = workbook.addWorksheet(newSheetName);
-          
-          // Copy row heights and column widths
-          freshTemplate.columns.forEach((col, index) => {
-            if (worksheet.columns[index]) {
-              worksheet.columns[index].width = col.width;
-            }
-          });
-          
-          // Copy cells
-          freshTemplate.eachRow({ includeEmpty: true }, (row, rowNumber) => {
-            const newRow = worksheet.getRow(rowNumber);
-            newRow.height = row.height;
-            
-            row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-              const newCell = newRow.getCell(colNumber);
-              
-              // Copy value
-              newCell.value = cell.value;
-              
-              // Copy style
-              newCell.style = JSON.parse(JSON.stringify(cell.style || {}));
-              
-              // Copy merge info will be handled separately
-            });
-          });
-
-          // Copy merged cells
-          freshTemplate.model.merges?.forEach((merge: string) => {
-            try {
-              worksheet.mergeCells(merge);
-            } catch (e) {
-              // Ignore merge errors for already merged cells
-            }
-          });
+      if (page === 1) {
+        // Use the original template sheet for first page
+        worksheet = templateSheet;
+      } else {
+        // Duplicate the template sheet for additional pages
+        // ExcelJS doesn't have a direct copy method, so we need to manually copy
+        const newSheetName = `Page ${page}`;
+        
+        // We'll load a fresh copy of the template for each additional page
+        const freshWorkbook = new ExcelJS.Workbook();
+        await freshWorkbook.xlsx.load(templateBytes);
+        const freshTemplate = freshWorkbook.getWorksheet('Template');
+        
+        if (!freshTemplate) {
+          throw new Error('Template sheet not found for page duplication');
         }
 
-        // Fill header info for this page
-        fillHeaderInfo(worksheet, ticket, page, totalPages);
-
-        // Fill row items for this page
-        const result = fillRowItems(worksheet, rowItems, currentItemIndex, maxRowsPerPage);
-        currentItemIndex = result.endIndex;
-
-        // Accumulate totals
-        cumulativeRtTotal += result.rtTotal;
-        cumulativeTtTotal += result.ttTotal;
-        cumulativeFtTotal += result.ftTotal;
-        cumulativeShopOtTotal += result.shopOtTotal;
-        cumulativeFieldOtTotal += result.fieldOtTotal;
-
-        // Fill expenses only on the last page
-        const expensesTotal = page === totalPages ? fillExpenses(worksheet, expenses).total : 0;
-
-        // For intermediate pages, show page totals
-        // For last page, show cumulative totals
-        if (page === totalPages) {
-          updateTotals(worksheet, cumulativeRtTotal, cumulativeTtTotal, cumulativeFtTotal, cumulativeShopOtTotal, cumulativeFieldOtTotal, ticket.rates, expensesTotal);
-        } else {
-          // Show this page's totals (no expenses on intermediate pages)
-          updateTotals(worksheet, result.rtTotal, result.ttTotal, result.ftTotal, result.shopOtTotal, result.fieldOtTotal, ticket.rates, 0);
-        }
-      }
-    }
-
-    // Hide the DB_25101 sheet (don't remove - keeps images)
-    const dbSheet = workbook.getWorksheet('DB_25101');
-    if (dbSheet) {
-      dbSheet.state = 'hidden';
-    }
-
-    // Fix _xlfn formulas and cache results for Protected View
-    workbook.worksheets.forEach((ws) => {
-      if (ws.state === 'hidden') return;
-      
-      ws.eachRow((row, rowNumber) => {
-        row.eachCell((cell, colNumber) => {
-          if (cell.formula) {
-            const formulaStr =
-              typeof cell.formula === 'string' ? cell.formula : (cell.formula as any).formula;
-            const currentResult =
-              typeof cell.formula === 'object' ? (cell.formula as any).result : cell.result;
-
-            if (formulaStr && formulaStr.includes('_xlfn')) {
-              if (currentResult !== undefined && currentResult !== null) {
-                cell.value = currentResult;
-              }
-            } else if (formulaStr && currentResult === undefined) {
-              if (formulaStr.startsWith('SUM(')) {
-                const match = formulaStr.match(/SUM\(([A-Z]+)(\d+):([A-Z]+)(\d+)\)/);
-                if (match) {
-                  const [, startCol, startRow, endCol, endRow] = match;
-                  let sum = 0;
-                  for (let r = parseInt(startRow); r <= parseInt(endRow); r++) {
-                    const val = ws.getCell(`${startCol}${r}`).value;
-                    if (typeof val === 'number') sum += val;
-                  }
-                  cell.value = { formula: formulaStr, result: sum };
-                }
-              }
-            }
+        // Add the sheet to our main workbook
+        worksheet = workbook.addWorksheet(newSheetName);
+        
+        // Copy row heights and column widths
+        freshTemplate.columns.forEach((col, index) => {
+          if (worksheet.columns[index]) {
+            worksheet.columns[index].width = col.width;
           }
         });
+        
+        // Copy cells
+        freshTemplate.eachRow({ includeEmpty: true }, (row, rowNumber) => {
+          const newRow = worksheet.getRow(rowNumber);
+          newRow.height = row.height;
+          
+          row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+            const newCell = newRow.getCell(colNumber);
+            
+            // Copy value
+            newCell.value = cell.value;
+            
+            // Copy style
+            newCell.style = JSON.parse(JSON.stringify(cell.style || {}));
+            
+            // Copy merge info will be handled separately
+          });
+        });
+
+        // Copy merged cells
+        freshTemplate.model.merges?.forEach((merge: string) => {
+          try {
+            worksheet.mergeCells(merge);
+          } catch (e) {
+            // Ignore merge errors for already merged cells
+          }
+        });
+      }
+
+      // Fill header info for this page
+      fillHeaderInfo(worksheet, ticket, page, totalPages);
+
+      // Fill row items for this page
+      const result = fillRowItems(worksheet, rowItems, currentItemIndex, maxRowsPerPage);
+      currentItemIndex = result.endIndex;
+
+      // Accumulate totals
+      cumulativeRtTotal += result.rtTotal;
+      cumulativeTtTotal += result.ttTotal;
+      cumulativeFtTotal += result.ftTotal;
+      cumulativeShopOtTotal += result.shopOtTotal;
+      cumulativeFieldOtTotal += result.fieldOtTotal;
+
+      // Fill expenses only on the last page
+      const expensesTotal = page === totalPages ? fillExpenses(worksheet, expenses).total : 0;
+
+      // For intermediate pages, show page totals
+      // For last page, show cumulative totals
+      if (page === totalPages) {
+        updateTotals(worksheet, cumulativeRtTotal, cumulativeTtTotal, cumulativeFtTotal, cumulativeShopOtTotal, cumulativeFieldOtTotal, ticket.rates, expensesTotal);
+      } else {
+        // Show this page's totals (no expenses on intermediate pages)
+        updateTotals(worksheet, result.rtTotal, result.ttTotal, result.ftTotal, result.shopOtTotal, result.fieldOtTotal, ticket.rates, 0);
+      }
+    }
+  }
+
+  // Hide the DB_25101 sheet (don't remove - keeps images)
+  const dbSheet = workbook.getWorksheet('DB_25101');
+  if (dbSheet) {
+    dbSheet.state = 'hidden';
+  }
+
+  // Fix _xlfn formulas and cache results for Protected View
+  workbook.worksheets.forEach((ws) => {
+    if (ws.state === 'hidden') return;
+    
+    ws.eachRow((row) => {
+      row.eachCell((cell) => {
+        if (cell.formula) {
+          const formulaStr =
+            typeof cell.formula === 'string' ? cell.formula : (cell.formula as any).formula;
+          const currentResult =
+            typeof cell.formula === 'object' ? (cell.formula as any).result : cell.result;
+
+          if (formulaStr && formulaStr.includes('_xlfn')) {
+            if (currentResult !== undefined && currentResult !== null) {
+              cell.value = currentResult;
+            }
+          } else if (formulaStr && currentResult === undefined) {
+            if (formulaStr.startsWith('SUM(')) {
+              const match = formulaStr.match(/SUM\(([A-Z]+)(\d+):([A-Z]+)(\d+)\)/);
+              if (match) {
+                const [, startCol, startRow, , endRow] = match;
+                let sum = 0;
+                for (let r = parseInt(startRow); r <= parseInt(endRow); r++) {
+                  const val = ws.getCell(`${startCol}${r}`).value;
+                  if (typeof val === 'number') sum += val;
+                }
+                cell.value = { formula: formulaStr, result: sum };
+              }
+            }
+          }
+        }
       });
     });
+  });
 
-    // Ensure Excel recalculates formulas when opening
-    if (workbook.calcProperties) {
-      workbook.calcProperties.fullCalcOnLoad = true;
-    }
-
-    // Generate the output file
-    const buffer = await workbook.xlsx.writeBuffer();
-
-    return new Uint8Array(buffer);
-  } catch (error) {
-    throw error;
+  // Ensure Excel recalculates formulas when opening
+  if (workbook.calcProperties) {
+    workbook.calcProperties.fullCalcOnLoad = true;
   }
+
+  // Generate the output file
+  const buffer = await workbook.xlsx.writeBuffer();
+
+  return new Uint8Array(buffer);
 }
 
 /**

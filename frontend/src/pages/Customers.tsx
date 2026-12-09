@@ -124,7 +124,7 @@ export default function Customers() {
 
   const createMutation = useMutation({
     mutationFn: async (data: any) => {
-      const { is_private, ...customerData } = data; // Remove is_private if present
+      const { is_private: _is_private, ...customerData } = data; // Remove is_private if present
       return await customersService.create({
         ...customerData,
         is_demo: isDemoMode, // Mark as demo customer if in demo mode

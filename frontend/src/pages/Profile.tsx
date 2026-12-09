@@ -45,10 +45,10 @@ interface PasswordData {
 }
 
 export default function Profile() {
-  const { user, updateUser, refreshUserProfile, isAdmin, displayRole } = useAuth();
+  const { user, updateUser, isAdmin, displayRole } = useAuth();
   const { isDemoMode } = useDemoMode();
   const queryClient = useQueryClient();
-  const [searchParams, setSearchParams] = useSearchParams();
+  useSearchParams();
   
   // Profile form state
   const [profileData, setProfileData] = useState<ProfileData>({

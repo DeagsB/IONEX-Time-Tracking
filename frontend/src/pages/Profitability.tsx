@@ -277,6 +277,8 @@ export default function Profitability() {
         ticketCount: ticketCountByProject.get(p.id) || 0,
       };
     });
+  // getRatesForDate is recreated each render but only reads rateHistoryByEmpId, which is listed.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projects, serviceTickets, allTimeEntries, ticketExpenses, empByUserId, rateHistoryByEmpId, includeGst, ticketExpenseLineCost]);
 
   const filtered = useMemo(() => {
@@ -421,6 +423,8 @@ export default function Profitability() {
         return true;
       })
       .sort((a: any, b: any) => b.date.localeCompare(a.date));
+  // getRatesForDate is recreated each render but only reads rateHistoryByEmpId, which is listed.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expandedProjectId, serviceTickets, allTimeEntries, empByUserId, rateHistoryByEmpId, includeGst, projects]);
 
   const expandedLaborByEmployee = useMemo(() => {
@@ -454,6 +458,8 @@ export default function Profitability() {
       map.set(entry.user_id, existing);
     }
     return Array.from(map.values()).sort((a, b) => b.cost - a.cost);
+  // getRatesForDate is recreated each render but only reads rateHistoryByEmpId, which is listed.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expandedProjectId, allTimeEntries, empByUserId, rateHistoryByEmpId]);
 
   const expandedExpenses = useMemo(() => {
@@ -488,9 +494,6 @@ export default function Profitability() {
     if (sortBy === field) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
     else { setSortBy(field); setSortDir(field === 'project_number' ? 'desc' : 'desc'); }
   };
-
-  const sortArrow = (field: typeof sortBy) =>
-    sortBy === field ? (sortDir === 'asc' ? ' \u25B2' : ' \u25BC') : '';
 
   if (!isAdmin) {
     return (
@@ -1271,19 +1274,6 @@ function KpiCard({ label, value, accent }: { label: string; value: string; accen
   );
 }
 
-function DetailSection({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div style={{ marginBottom: '24px' }}>
-      <div className="ionex-section-heading">
-        <div className="ionex-section-heading-title-row">
-          <h3>{title}</h3>
-        </div>
-      </div>
-      {children}
-    </div>
-  );
-}
-
 function StatusBadge({ status }: { status: string }) {
   // Normalise to the four lifecycle states. Legacy CNRL-pipeline rows
   // (pdf_exported / qbo_created / sent_to_cnrl / cnrl_approved /
@@ -1314,20 +1304,3 @@ function StatusBadge({ status }: { status: string }) {
     </span>
   );
 }
-
-const detailThStyle: React.CSSProperties = {
-  padding: '10px 12px',
-  fontSize: '10px',
-  fontWeight: 700,
-  textTransform: 'uppercase',
-  letterSpacing: '0.14em',
-  color: 'var(--text-tertiary)',
-  textAlign: 'left',
-};
-
-const detailTdStyle: React.CSSProperties = {
-  padding: '10px 12px',
-  fontSize: '13px',
-  color: 'var(--text-primary)',
-  fontVariantNumeric: 'tabular-nums',
-};

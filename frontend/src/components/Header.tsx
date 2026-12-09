@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useDemoMode } from '../context/DemoModeContext';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { projectsService, customersService, timeEntriesService } from '../services/supabaseServices';
+import { projectsService, customersService } from '../services/supabaseServices';
 import { useNavigate } from 'react-router-dom';
 import SearchableSelect, { SearchableSelectRef } from './SearchableSelect';
 import { getProjectHeaderFields } from '../utils/serviceTickets';
@@ -63,6 +63,8 @@ export default function Header({ onTimerStart, onTimerStop, timerRunning, timerD
         setOther(fields.other);
       }
     }
+  // Only auto-populate when the running entry/projects change; re-running on field edits would overwrite a user clearing them.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timerRunning, currentEntry?.projectId, projects]);
 
   const createTimeEntryMutation = useMutation({
@@ -196,13 +198,11 @@ export default function Header({ onTimerStart, onTimerStop, timerRunning, timerD
     
     // Get project rate - fetch if not already loaded
     let projectRate = 0;
-    let projectName = '';
     
     if (currentEntry.projectId && projects) {
       const project = projects.find((p: any) => p.id === currentEntry.projectId);
       if (project) {
         projectRate = project.rate || 0;
-        projectName = project.name;
       }
     }
 
@@ -211,14 +211,12 @@ export default function Header({ onTimerStart, onTimerStop, timerRunning, timerD
       try {
         const project = await projectsService.getById(currentEntry.projectId);
         projectRate = project.rate || 0;
-        projectName = project.name;
       } catch (e) {
         // Project not found, use default rate
       }
     }
 
     // Create time entry using actual timer start time
-    const now = new Date();
     let startTime: Date;
     let endTime = new Date();
     

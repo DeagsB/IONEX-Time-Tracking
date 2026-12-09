@@ -114,22 +114,6 @@ const getCurrentPayPeriod = (): { start: string; end: string } => {
   }
 };
 
-/** Return the end date (YYYY-MM-DD) of the 14-day pay period that contains the given date. */
-const getPeriodEndForDate = (dateStr: string): string => {
-  const referenceStart = new Date(2026, 0, 19);
-  const periodLengthDays = 14;
-  const msPerDay = 1000 * 60 * 60 * 24;
-  const d = new Date(dateStr + 'T12:00:00');
-  const daysSinceRef = Math.floor((d.getTime() - referenceStart.getTime()) / msPerDay);
-  const periodIndex = daysSinceRef >= 0 ? Math.floor(daysSinceRef / periodLengthDays) : Math.ceil(daysSinceRef / periodLengthDays) - 1;
-  const periodEnd = new Date(referenceStart.getTime() + (periodIndex + 1) * periodLengthDays * msPerDay);
-  periodEnd.setDate(periodEnd.getDate() - 1);
-  const y = periodEnd.getFullYear();
-  const m = String(periodEnd.getMonth() + 1).padStart(2, '0');
-  const day = String(periodEnd.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-};
-
 // Payday is Friday, 5 days after period end. For selected range, show its payday when it's a 14-day period.
 const getPaydayForRange = (start: string, end: string): string | null => {
   const startD = new Date(start + 'T12:00:00');
@@ -1321,7 +1305,6 @@ export default function Payroll() {
 
       const employee = empByUserId.get(userId);
       const qty = Number(exp.quantity) || 0;
-      const rate = Number(exp.rate) || 0;
       const ticketNumber = exp.service_tickets?.ticket_number;
 
       const expType = (exp.expense_type || '').toLowerCase();

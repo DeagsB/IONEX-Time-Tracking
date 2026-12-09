@@ -14,6 +14,7 @@ interface TimerContextType {
 
 const TimerContext = createContext<TimerContextType | undefined>(undefined);
 
+// eslint-disable-next-line react-refresh/only-export-components -- context module intentionally co-locates its hook
 export const useTimer = () => {
   const context = useContext(TimerContext);
   if (!context) {

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useRef, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContext';
@@ -35,7 +35,7 @@ interface MarqueeState {
 
 export default function DayDetail() {
   const { date } = useParams<{ date: string }>();
-  const [searchParams] = useSearchParams();
+  useSearchParams();
   const navigate = useNavigate();
   const { user } = useAuth();
   const { isDemoMode } = useDemoMode();
@@ -45,7 +45,7 @@ export default function DayDetail() {
   
   const [editingEntry, setEditingEntry] = useState<TimeEntry | null>(null);
   const [showEntryForm, setShowEntryForm] = useState(false);
-  const [selectedHour, setSelectedHour] = useState<number | null>(null);
+  const [, setSelectedHour] = useState<number | null>(null);
   const [selectedEntries, setSelectedEntries] = useState<Set<string>>(new Set());
   const [dragState, setDragState] = useState<DragState>({
     isDragging: false,

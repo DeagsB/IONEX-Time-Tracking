@@ -9,18 +9,10 @@ export default function UserManagement() {
   const [searchTerm, setSearchTerm] = useState('');
   const [showArchived, setShowArchived] = useState(false);
 
-  if (!isAdmin) {
-    return (
-      <div style={{ padding: '40px', textAlign: 'center' }}>
-        <h2>Access Denied</h2>
-        <p>You must be an admin to access this page.</p>
-      </div>
-    );
-  }
-
   const { data: users, isLoading } = useQuery({
     queryKey: ['users', 'all'],
     queryFn: () => usersService.getAll(true),
+    enabled: isAdmin,
   });
 
   const updateRoleMutation = useMutation({
@@ -54,6 +46,16 @@ export default function UserManagement() {
       queryClient.invalidateQueries({ queryKey: ['users'] });
     },
   });
+
+  // After all hooks: an early return before them changes the hook count when isAdmin flips.
+  if (!isAdmin) {
+    return (
+      <div style={{ padding: '40px', textAlign: 'center' }}>
+        <h2>Access Denied</h2>
+        <p>You must be an admin to access this page.</p>
+      </div>
+    );
+  }
 
   const filteredUsers = users?.filter((u: any) => {
     const searchLower = searchTerm.toLowerCase();

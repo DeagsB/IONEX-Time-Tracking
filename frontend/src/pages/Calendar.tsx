@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { projectsService, timeEntriesService } from '../services/supabaseServices';
 import { getEntryHoursOnDate } from '../utils/timeEntryUtils';
@@ -17,7 +17,6 @@ export default function Calendar() {
   const { user } = useAuth();
   const { isDemoMode } = useDemoMode();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const [currentDate, setCurrentDate] = useState(new Date());
 
   const [timer, setTimer] = useState<TimerState>({
@@ -87,7 +86,6 @@ export default function Calendar() {
   const stopTimer = async () => {
     if (!timer.projectId) return;
     
-    const hours = timer.elapsed / (1000 * 60 * 60); // Convert ms to hours
     const today = new Date().toISOString().split('T')[0];
     
     // Navigate to today's detail page with timer data

@@ -57,7 +57,7 @@ const EXPENSE_BREAKDOWN_DRILLDOWN_CATEGORIES = new Set<string>(
 );
 
 export default function EmployeeReports() {
-  const { user, isAdmin } = useAuth();
+  const { isAdmin } = useAuth();
   const [selectedPeriod, setSelectedPeriod] = useState('All-Time');
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('all');
   const [selectedDepartment, setSelectedDepartment] = useState<string>('all');
@@ -216,9 +216,6 @@ export default function EmployeeReports() {
       setSortDirection('desc');
     }
   };
-
-  const sortArrow = (field: keyof EmployeeMetrics) =>
-    sortField === field ? (sortDirection === 'asc' ? ' \u25B2' : ' \u25BC') : '';
 
   const isLoading = loadingEmployees || loadingEntries;
 
@@ -1244,19 +1241,6 @@ function KpiCard({ label, value, accent }: { label: string; value: string; accen
     >
       <span className="ionex-kpi-mini-label">{label}</span>
       <span className="ionex-kpi-mini-value">{value}</span>
-    </div>
-  );
-}
-
-function DetailSection({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div style={{ marginBottom: '24px' }}>
-      <div className="ionex-section-heading">
-        <div className="ionex-section-heading-title-row">
-          <h3>{title}</h3>
-        </div>
-      </div>
-      {children}
     </div>
   );
 }

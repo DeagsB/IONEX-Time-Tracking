@@ -393,7 +393,7 @@ export function groupEntriesIntoTickets(
       rateType = 'Field Time';
     }
     
-    if (ticket.hoursByRateType.hasOwnProperty(rateType)) {
+    if (Object.prototype.hasOwnProperty.call(ticket.hoursByRateType, rateType)) {
       ticket.hoursByRateType[rateType] += entry.hours || 0;
     } else {
       // Default to Shop Time if unknown rate type
@@ -446,7 +446,7 @@ export function getRateTypeSortOrder(rateType: string): number {
 /** Extract AC: value (approver) from combined string - used only for invoicing group keys (legacy approver_po_afe). */
 function extractACValue(approverPoAfe: string | undefined): string {
   if (!approverPoAfe) return '';
-  const m = approverPoAfe.match(/AC\s*[:\-]?\s*([^\s,;]+)/i);
+  const m = approverPoAfe.match(/AC\s*[:-]?\s*([^\s,;]+)/i);
   return m ? m[1].trim() : '';
 }
 
@@ -711,7 +711,7 @@ export function applyHeaderOverridesToTicket(
     field_ot: typeof ov!.rate_field_ot === 'number' ? ov.rate_field_ot : ticket.rates.field_ot,
   } : ticket.rates;
 
-  const useCustomerOverride = (field: string, ovValue: any, fallback: any) => {
+  const pickCustomerOverride = (field: string, ovValue: any, fallback: any) => {
     if (!ignoreCustomerInfoOverrides) return ovValue ?? fallback;
     if (manualFields.includes(field)) return ovValue ?? fallback;
     return fallback;
@@ -721,17 +721,17 @@ export function applyHeaderOverridesToTicket(
     ...ticket,
     customerInfo: {
       ...ticket.customerInfo,
-      name: useCustomerOverride('customerName', ov?.customer_name, ticket.customerInfo.name),
-      contact_name: useCustomerOverride('contactName', ov?.contact_name, ticket.customerInfo.contact_name),
-      address: useCustomerOverride('address', ov?.address, ticket.customerInfo.address),
-      city: useCustomerOverride('cityState', ov?.city_state?.split(',')[0]?.trim(), ticket.customerInfo.city),
-      state: useCustomerOverride('cityState', ov?.city_state?.split(',')[1]?.trim(), ticket.customerInfo.state),
-      zip_code: useCustomerOverride('zipCode', ov?.zip_code, ticket.customerInfo.zip_code),
-      phone: useCustomerOverride('phone', ov?.phone, ticket.customerInfo.phone),
-      email: useCustomerOverride('email', ov?.email, ticket.customerInfo.email),
+      name: pickCustomerOverride('customerName', ov?.customer_name, ticket.customerInfo.name),
+      contact_name: pickCustomerOverride('contactName', ov?.contact_name, ticket.customerInfo.contact_name),
+      address: pickCustomerOverride('address', ov?.address, ticket.customerInfo.address),
+      city: pickCustomerOverride('cityState', ov?.city_state?.split(',')[0]?.trim(), ticket.customerInfo.city),
+      state: pickCustomerOverride('cityState', ov?.city_state?.split(',')[1]?.trim(), ticket.customerInfo.state),
+      zip_code: pickCustomerOverride('zipCode', ov?.zip_code, ticket.customerInfo.zip_code),
+      phone: pickCustomerOverride('phone', ov?.phone, ticket.customerInfo.phone),
+      email: pickCustomerOverride('email', ov?.email, ticket.customerInfo.email),
       service_location: ((ov?.service_location ?? ticket.customerInfo.service_location ?? locFallback).trim() || locFallback),
-      location_code: useCustomerOverride('locationCode', ov?.location_code, ticket.customerInfo.location_code),
-      po_number: useCustomerOverride('poNumber', ov?.po_number, ticket.customerInfo.po_number),
+      location_code: pickCustomerOverride('locationCode', ov?.location_code, ticket.customerInfo.location_code),
+      po_number: pickCustomerOverride('poNumber', ov?.po_number, ticket.customerInfo.po_number),
       approver: approverVal ?? ticket.customerInfo.approver ?? undefined,
       po_afe: poAfeVal ?? ticket.customerInfo.po_afe ?? undefined,
       cc: ccVal ?? ticket.customerInfo.cc ?? undefined,

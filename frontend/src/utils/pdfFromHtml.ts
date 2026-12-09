@@ -73,7 +73,7 @@ function sumHoursByRateType(ticket: ServiceTicket): number {
  * Approved / edited tickets store frozen totals in hoursByRateType while entries may still be raw time logs.
  * Use frozen buckets for PDF when they disagree (same class of bug as invoice batch PDFs).
  */
-function useFrozenHoursForServiceTicketPdf(ticket: ServiceTicket): boolean {
+function shouldUseFrozenHoursForServiceTicketPdf(ticket: ServiceTicket): boolean {
   const frozen = sumHoursByRateType(ticket);
   if (frozen <= 0) return !(ticket.entries && ticket.entries.length > 0);
   if (!ticket.entries?.length) return true;
@@ -131,7 +131,7 @@ function computeServiceTicketPdfHoursAndLines(ticket: ServiceTicket): {
   fieldOtHours: number;
   descriptionLines: PdfDescriptionLine[];
 } {
-  const useFrozen = useFrozenHoursForServiceTicketPdf(ticket);
+  const useFrozen = shouldUseFrozenHoursForServiceTicketPdf(ticket);
   const hbr = ticket.hoursByRateType;
 
   if (useFrozen) {

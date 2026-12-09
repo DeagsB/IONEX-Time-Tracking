@@ -39,57 +39,53 @@ export function colIndexToLetter(index: number): string {
 export async function parseExcelTemplateMapping(
   templateUrl: string = '/templates/service-ticket-template.xlsx'
 ): Promise<PlaceholderMapping> {
-  try {
-    // Fetch the template file
-    const response = await fetch(templateUrl);
-    if (!response.ok) {
-      throw new Error(`Failed to fetch template: ${response.statusText}`);
-    }
-    
-    const arrayBuffer = await response.arrayBuffer();
-    const workbook = XLSX.read(arrayBuffer, { 
-      type: 'array',
-      cellText: false,
-      cellDates: true 
-    });
-    
-    // Look for the mapping sheet (DB_25101)
-    const mappingSheetName = 'DB_25101';
-    if (!workbook.SheetNames.includes(mappingSheetName)) {
-      return {};
-    }
-    
-    const mappingSheet = workbook.Sheets[mappingSheetName];
-    const mapping: PlaceholderMapping = {};
-    
-    // Scan all cells in the mapping sheet
-    for (const cellAddress of Object.keys(mappingSheet)) {
-      // Skip metadata keys (start with '!')
-      if (cellAddress[0] === '!') continue;
-      
-      const cell = mappingSheet[cellAddress];
-      if (!cell || !cell.v) continue;
-      
-      const value = cell.v;
-      
-      // Check if it's a placeholder (wrapped in parentheses)
-      if (typeof value === 'string' && value.startsWith('(') && value.endsWith(')')) {
-        const placeholder = value;
-        
-        if (!mapping[placeholder]) {
-          mapping[placeholder] = [];
-        }
-        
-        // Add this cell address to the mapping
-        mapping[placeholder].push(cellAddress);
-      }
-    }
-    
-    return mapping;
-    
-  } catch (error) {
-    throw error;
+  // Fetch the template file
+  const response = await fetch(templateUrl);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch template: ${response.statusText}`);
   }
+  
+  const arrayBuffer = await response.arrayBuffer();
+  const workbook = XLSX.read(arrayBuffer, { 
+    type: 'array',
+    cellText: false,
+    cellDates: true 
+  });
+  
+  // Look for the mapping sheet (DB_25101)
+  const mappingSheetName = 'DB_25101';
+  if (!workbook.SheetNames.includes(mappingSheetName)) {
+    return {};
+  }
+  
+  const mappingSheet = workbook.Sheets[mappingSheetName];
+  const mapping: PlaceholderMapping = {};
+  
+  // Scan all cells in the mapping sheet
+  for (const cellAddress of Object.keys(mappingSheet)) {
+    // Skip metadata keys (start with '!')
+    if (cellAddress[0] === '!') continue;
+    
+    const cell = mappingSheet[cellAddress];
+    if (!cell || !cell.v) continue;
+    
+    const value = cell.v;
+    
+    // Check if it's a placeholder (wrapped in parentheses)
+    if (typeof value === 'string' && value.startsWith('(') && value.endsWith(')')) {
+      const placeholder = value;
+      
+      if (!mapping[placeholder]) {
+        mapping[placeholder] = [];
+      }
+      
+      // Add this cell address to the mapping
+      mapping[placeholder].push(cellAddress);
+    }
+  }
+  
+  return mapping;
+  
 }
 
 /**

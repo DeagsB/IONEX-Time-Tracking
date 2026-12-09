@@ -30,6 +30,7 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- context module intentionally co-locates its hook
 export function useDemoMode() {
   const context = useContext(DemoModeContext);
   if (context === undefined) {

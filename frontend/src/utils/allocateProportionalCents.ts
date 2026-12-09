@@ -10,7 +10,7 @@ export function allocateProportionalCents(weights: number[], totalCents: number)
 
   const exact = weights.map((w) => (totalCents * w) / sum);
   const floors = exact.map((x) => Math.floor(x));
-  let remainder = totalCents - floors.reduce((a, b) => a + b, 0);
+  const remainder = totalCents - floors.reduce((a, b) => a + b, 0);
   const fracs = exact.map((x, i) => ({ i, f: x - Math.floor(x) })).sort((a, b) => b.f - a.f);
   const out = [...floors];
   for (let k = 0; k < remainder; k++) {

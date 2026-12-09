@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabaseClient';
 import { fetchAllRows } from '../lib/fetchAllRows';
-import { buildApproverPoAfe, buildBillingKey, buildGroupingKey } from '../utils/serviceTickets';
+import { buildBillingKey, buildGroupingKey } from '../utils/serviceTickets';
 
 // Service functions for interacting with Supabase tables
 
@@ -220,10 +220,10 @@ export const customersService = {
 
   async update(id: string, updates: any) {
     // Get current user from auth
-    const { data: { user: authUser } } = await supabase.auth.getUser();
+    await supabase.auth.getUser();
     
     // Don't allow changing created_by or is_private fields
-    const { created_by, is_private, ...updateData } = updates;
+    const { created_by: _created_by, is_private: _is_private, ...updateData } = updates;
     const numericRateFields = ['rate_shop_junior', 'rate_shop_senior', 'rate_field_junior', 'rate_field_senior', 'rate_travel'];
     const finalUpdates: any = {
       ...updateData,
@@ -352,7 +352,7 @@ export const projectsService = {
 
 export const employeesService = {
   async getAll(includeArchived: boolean = false) {
-    let query = supabase
+    const query = supabase
       .from('employees')
       .select(`
         *,

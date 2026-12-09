@@ -9,6 +9,7 @@ interface ThemeContextType {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
+// eslint-disable-next-line react-refresh/only-export-components -- context module intentionally co-locates its hook
 export const useTheme = () => {
   const context = useContext(ThemeContext);
   if (!context) {

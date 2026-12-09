@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 
 export default function Employees() {
   const queryClient = useQueryClient();
-  const { user, isAdmin } = useAuth();
+  const { isAdmin } = useAuth();
   const [showForm, setShowForm] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<any>(null);
   const [formData, setFormData] = useState({
@@ -267,7 +267,6 @@ export default function Employees() {
   });
 
   const handleToggleArchive = (userId: string, isArchived: boolean) => {
-    const action = isArchived ? 'unarchive' : 'archive';
     const message = isArchived
       ? 'Are you sure you want to unarchive this user? Their data will be visible again in reports and the application.'
       : 'Are you sure you want to archive this user? Their data will be hidden from reports and the application, but will be preserved.';

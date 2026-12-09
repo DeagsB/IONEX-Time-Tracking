@@ -637,14 +637,6 @@ export function aggregateEmployeeMetrics(
   // Total hours = billable + non-billable (based on rounded payroll, for consistency)
   totalHours = billableHours + nonBillableHours;
 
-  // Total payroll hours for ratio calculation (sum of rounded values)
-  const totalPayrollHours = roundedPayrollHours.shopTime + 
-                            roundedPayrollHours.fieldTime + 
-                            roundedPayrollHours.travelTime + 
-                            roundedPayrollHours.shopOvertime + 
-                            roundedPayrollHours.fieldOvertime + 
-                            roundedPayrollHours.internal;
-  
   // Billable ratio should be calculated as billable hours / total hours worked
   // This represents what percentage of total hours are billable (should be <= 100%)
   // Using totalHours instead of totalPayrollHours to avoid efficiency > 100% when service tickets have minimums
@@ -795,7 +787,6 @@ export function calculateRateTypeBreakdown(
   };
 
   const userId = entries[0]?.user_id || employee?.user_id || '';
-  const isPanelShop = employee?.department === 'Panel Shop';
   const burdenMult = 1 + calculateBurden(employee);
 
   // Helper function to get loaded pay rate for a rate type using historical rates (base pay × burden)
@@ -836,37 +827,6 @@ export function calculateRateTypeBreakdown(
       }
     }
     return 0;
-  };
-
-  // Helper function to add to breakdown
-  const addToBreakdown = (rateType: string, hours: number, revenue: number, cost: number) => {
-    const profit = revenue - cost;
-    if (rateType.includes('shop') && rateType.includes('overtime')) {
-      breakdown.shopOvertime.hours += hours;
-      breakdown.shopOvertime.revenue += revenue;
-      breakdown.shopOvertime.cost += cost;
-      breakdown.shopOvertime.profit += profit;
-    } else if (rateType.includes('field') && rateType.includes('overtime')) {
-      breakdown.fieldOvertime.hours += hours;
-      breakdown.fieldOvertime.revenue += revenue;
-      breakdown.fieldOvertime.cost += cost;
-      breakdown.fieldOvertime.profit += profit;
-    } else if (rateType.includes('field')) {
-      breakdown.fieldTime.hours += hours;
-      breakdown.fieldTime.revenue += revenue;
-      breakdown.fieldTime.cost += cost;
-      breakdown.fieldTime.profit += profit;
-    } else if (rateType.includes('travel')) {
-      breakdown.travelTime.hours += hours;
-      breakdown.travelTime.revenue += revenue;
-      breakdown.travelTime.cost += cost;
-      breakdown.travelTime.profit += profit;
-    } else {
-      breakdown.shopTime.hours += hours;
-      breakdown.shopTime.revenue += revenue;
-      breakdown.shopTime.cost += cost;
-      breakdown.shopTime.profit += profit;
-    }
   };
 
   // STEP 1: Calculate Internal Time from time entries (payroll hours)
@@ -1095,7 +1055,7 @@ export function calculateProjectBreakdown(
         const isNonRevenue = NON_REVENUE_STATUSES_P.has(ticket.workflow_status || 'draft');
         
         if (ticket.is_edited && ticket.edited_hours) {
-          Object.entries(ticket.edited_hours).forEach(([rateType, hours]) => {
+          Object.entries(ticket.edited_hours).forEach(([_rateType, hours]) => {
             let hoursForRate = 0;
             if (Array.isArray(hours)) {
               hoursForRate = hours.reduce((sum, h) => sum + (h || 0), 0);
@@ -1138,7 +1098,6 @@ export function calculateProjectBreakdown(
     }
     
     const projectId = entry.project_id;
-    const rawHours = Number(entry.hours) || 0;
 
     if (!projectMap.has(projectId)) {
       projectMap.set(projectId, {
@@ -1271,7 +1230,7 @@ export function calculateCustomerBreakdown(entries: TimeEntry[], employee?: Empl
         const isNonRevenue = NON_REVENUE_STATUSES_C.has(ticket.workflow_status || 'draft');
         
         if (ticket.is_edited && ticket.edited_hours) {
-          Object.entries(ticket.edited_hours).forEach(([rateType, hours]) => {
+          Object.entries(ticket.edited_hours).forEach(([_rateType, hours]) => {
             let hoursForRate = 0;
             if (Array.isArray(hours)) {
               hoursForRate = hours.reduce((sum, h) => sum + (h || 0), 0);

@@ -8,17 +8,14 @@ import {
   employeesService,
   serviceTicketExpensesService,
   projectsService,
-  timeEntriesService,
   userExpensesService,
   invoicedBatchMarksService,
   collectLockedServiceTicketIdsFromMarks,
   fetchLockedServiceTicketIdsForCurrentUser,
-  type ServiceTicketExpenseRow,
 } from '../services/supabaseServices';
 import { optimizeImage } from '../utils/imageOptimizer';
-import { groupEntriesIntoTickets, formatTicketDate, generateTicketDisplayId, ServiceTicket, getRateTypeSortOrder, applyHeaderOverridesToTicket, buildApproverPoAfe, getProjectHeaderFields, getTicketBillingKey, buildBillingKey, buildGroupingKey } from '../utils/serviceTickets';
-import { Link, useSearchParams } from 'react-router-dom';
-import { downloadExcelServiceTicket } from '../utils/serviceTicketXlsx';
+import { groupEntriesIntoTickets, ServiceTicket, applyHeaderOverridesToTicket, getProjectHeaderFields, getTicketBillingKey, buildBillingKey } from '../utils/serviceTickets';
+import { useSearchParams } from 'react-router-dom';
 import { downloadPdfFromHtml } from '../utils/pdfFromHtml';
 import { supabase } from '../lib/supabaseClient';
 import { fetchAllRows } from '../lib/fetchAllRows';
@@ -29,12 +26,6 @@ import {
 } from '../utils/ticketExpenseReceiptMatch';
 import { initialReimbursementStatusForTicketExpense } from '../utils/ticketExpensePayrollEligibility';
 import { extractReceiptAutoFill } from '../utils/receiptAutoFill';
-
-// Workflow status types — the legacy CNRL pipeline statuses (pdf_exported,
-// qbo_created, sent_to_cnrl, cnrl_approved, submitted_to_cnrl) were retired;
-// invoice-side tracking lives on the Invoices page now. Legacy DB rows in
-// those states still render via the fallback in callers.
-type WorkflowStatus = 'draft' | 'approved' | 'rejected' | 'submitted';
 
 /** Format a date-only string (YYYY-MM-DD) as local date to avoid timezone shifting the day */
 function formatDateOnlyLocal(dateStr: string): string {
@@ -481,6 +472,8 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
       ro?.disconnect();
       window.removeEventListener('resize', onResize);
     };
+  // updateTabIndicator is recreated each render and only reads activeTab + refs; re-run only when the tab changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
 
   // Sorting state - persisted per user in localStorage (all tabs including approved use this)
@@ -498,7 +491,7 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
   
   // Ticket preview state
   const [selectedTicket, setSelectedTicket] = useState<ServiceTicket | null>(null);
-  const [isExportingExcel, setIsExportingExcel] = useState(false);
+  const [isExportingExcel] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [isApproving, setIsApproving] = useState(false);
   const [refreshingLatestCustomer, setRefreshingLatestCustomer] = useState(false);
@@ -937,11 +930,6 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
   const [inlineProjectNumber, setInlineProjectNumber] = useState('');
   const [isCreatingProject, setIsCreatingProject] = useState(false);
 
-  // Round to nearest 0.25 hour (always round up)
-  const roundToHalfHour = (hours: number): number => {
-    return Math.ceil(hours * 4) / 4;
-  };
-
   // Compare hours with tolerance to avoid false "pending" after save/reopen (floating-point drift)
   const hoursEq = (a: number, b: number): boolean => {
     if (a === b) return true;
@@ -1269,18 +1257,20 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
     const hasPendingExpenseDeletes = pendingDeleteExpenseIds.size > 0;
     const hasPendingExpenseAdds = pendingAddExpenses.length > 0;
     return headerDirty || serviceDirty || hasPendingExpenseDeletes || hasPendingExpenseAdds;
+  // pendingChangesVersion is an intentional recompute trigger: the comparison reads refs (initial snapshots) that React can't track.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editableTicket, serviceRows, pendingChangesVersion, pendingDeleteExpenseIds.size, pendingAddExpenses.length]);
   
   // Legacy state for backward compatibility (used in some exports)
-  const [editedDescriptions, setEditedDescriptions] = useState<Record<string, string[]>>({});
-  const [editedHours, setEditedHours] = useState<Record<string, number[]>>({});
+  const [, setEditedDescriptions] = useState<Record<string, string[]>>({});
+  const [, setEditedHours] = useState<Record<string, number[]>>({});
   
   // Generated ticket number for display
   const [displayTicketNumber, setDisplayTicketNumber] = useState<string>('');
   
   // Bulk selection state
   const [selectedTicketIds, setSelectedTicketIds] = useState<Set<string>>(new Set());
-  const [isBulkExporting, setIsBulkExporting] = useState(false);
+  const [isBulkExporting] = useState(false);
 
   // Convert time entries to service rows (description + 5 hour columns)
   // Preserve input order (entries already sorted by created_at asc from API - first-entered first)
@@ -1460,58 +1450,6 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
     }
   };
 
-  // Handler for exporting ticket as Excel
-  const handleExportExcel = async (ticket: ServiceTicket) => {
-    setIsExportingExcel(true);
-    try {
-      // Check if a ticket number already exists in the database
-      // In demo mode, existingTickets will already be from the demo table
-      const existingRecord = findMatchingTicketRecord(ticket);
-      
-      // Debug logging
-      if (isDemoMode) {
-        console.log('[DEBUG] Demo mode export - Existing tickets count:', existingTickets?.length || 0, 'Found existing record:', !!existingRecord);
-      }
-      
-      // Only use existing ticket number - don't auto-assign
-      if (!existingRecord?.ticket_number) {
-        alert('This ticket does not have a ticket number assigned. Please assign a ticket number before exporting.');
-        return;
-      }
-      
-      const ticketNumber = existingRecord.ticket_number;
-      const ticketWithNumber = { ...ticket, ticketNumber };
-      
-      // Load expenses for this ticket if not already loaded
-      let ticketExpenses = expenses;
-      if (currentTicketRecordId && ticket.id === selectedTicket?.id) {
-        // Expenses already loaded
-      } else {
-        // Load expenses for this ticket
-        try {
-          const existing = findMatchingTicketRecord(ticket);
-          if (existing) {
-            ticketExpenses = await serviceTicketExpensesService.getByTicketId(existing.id);
-          }
-        } catch (error) {
-          console.error('Error loading expenses for export:', error);
-          ticketExpenses = [];
-        }
-      }
-      
-      await downloadExcelServiceTicket(ticketWithNumber, ticketExpenses);
-      
-      // Invalidate and refetch queries to refresh the ticket list with the new ticket number
-      await queryClient.invalidateQueries({ queryKey: ['existingServiceTickets'] });
-      await queryClient.refetchQueries({ queryKey: ['existingServiceTickets'] });
-    } catch (error) {
-      console.error('Excel export error:', error);
-      alert('Failed to export service ticket Excel.');
-    } finally {
-      setIsExportingExcel(false);
-    }
-  };
-
   // Toggle selection for a ticket
   const toggleTicketSelection = (ticketId: string) => {
     setSelectedTicketIds(prev => {
@@ -1536,71 +1474,6 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
 
   // Get ticket by ID from filtered tickets
   const getTicketById = (id: string) => filteredTickets.find(t => t.id === id) as ServiceTicket & { displayTicketNumber: string } | undefined;
-
-  // Bulk export to Excel
-  const handleBulkExportExcel = async () => {
-    setIsBulkExporting(true);
-    try {
-      const ticketsToExport = Array.from(selectedTicketIds).map(id => getTicketById(id)).filter(Boolean) as (ServiceTicket & { displayTicketNumber: string })[];
-
-      let updatedTicketsList = [...(existingTickets || [])];
-
-      for (const ticket of ticketsToExport) {
-        try {
-          // Check if a ticket number already exists (check both original list and newly created tickets)
-          let existingRecord = updatedTicketsList.find(
-            et => et.date === ticket.date && 
-                  et.user_id === ticket.userId && 
-                  (et.customer_id === ticket.customerId || (!et.customer_id && ticket.customerId === 'unassigned'))
-          );
-          
-          let ticketNumber: string;
-          let ticketRecordId: string | undefined;
-          
-          // Only use existing ticket number - don't auto-assign
-          if (!existingRecord?.ticket_number) {
-            console.warn(`Skipping ticket ${ticket.id} - no ticket number assigned`);
-            continue; // Skip this ticket
-          }
-          
-            ticketNumber = existingRecord.ticket_number;
-            ticketRecordId = existingRecord.id;
-          
-          const ov = (existingRecord as { header_overrides?: Record<string, string | number> })?.header_overrides ?? undefined;
-          const ticketWithOverrides = ov ? applyHeaderOverridesToTicket(ticket, ov) : ticket;
-          const ticketWithNumber = { ...ticketWithOverrides, ticketNumber };
-          // Load expenses for bulk export
-          let ticketExpenses: ServiceTicketExpenseRow[] = [];
-          if (ticketRecordId) {
-            try {
-              ticketExpenses = await serviceTicketExpensesService.getByTicketId(ticketRecordId);
-            } catch (error) {
-              console.error('Error loading expenses for export:', error);
-            }
-          }
-          await downloadExcelServiceTicket(ticketWithNumber, ticketExpenses);
-
-          // Small delay between exports to avoid overwhelming the browser
-          await new Promise(resolve => setTimeout(resolve, 500));
-        } catch (error) {
-          console.error(`Error exporting ticket for ${ticket.date}:`, error);
-          // Continue with next ticket even if this one fails
-        }
-      }
-
-      // Invalidate and refetch queries to refresh the ticket list with new ticket numbers
-      await queryClient.invalidateQueries({ queryKey: ['existingServiceTickets'] });
-      await queryClient.refetchQueries({ queryKey: ['existingServiceTickets'] });
-      
-      setSelectedTicketIds(new Set());
-      alert(`Successfully exported ${ticketsToExport.length} Excel files!`);
-    } catch (error) {
-      console.error('Bulk Excel export error:', error);
-      alert('Error during bulk export. Some files may have been exported.');
-    } finally {
-      setIsBulkExporting(false);
-    }
-  };
 
   // Assign ticket number to a single ticket.
   // When useSavedData is true (e.g. admin approved from panel after saving), only assign number/metadata; do not overwrite hours/header.
@@ -2056,7 +1929,7 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
   });
 
   // Fetch current user's employee record to check department
-  const { data: currentEmployee } = useQuery({
+  useQuery({
     queryKey: ['currentEmployee', user?.id],
     queryFn: async () => {
       if (!user?.id) return null;
@@ -2566,19 +2439,6 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
     },
   });
 
-  const deleteExpenseMutation = useMutation({
-    mutationFn: (id: string) => serviceTicketExpensesService.delete(id),
-    onSuccess: () => {
-      if (currentTicketRecordId) {
-        loadExpenses(currentTicketRecordId);
-        queryClient.invalidateQueries({ queryKey: ['serviceTicketExpenseTotals'] });
-        queryClient.invalidateQueries({ queryKey: ['invoiceExpensesByRecordId'] });
-        queryClient.invalidateQueries({ queryKey: ['linkedTicketExpenses'] });
-        queryClient.invalidateQueries({ queryKey: ['unappliedBillableReceipts'] });
-      }
-    },
-  });
-
   const openAttachReceiptForDeferredLine = useCallback(
     (expense: {
       id?: string;
@@ -2686,7 +2546,6 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
       const fallbackFilter = (et: NonNullable<typeof existingTickets>[number]) => {
         // Allow draft, rejected, or user-submitted (approved but no ticket_number and no admin approval)
         // Don't match admin-approved records with different locations
-        const ws = (et.workflow_status || 'draft') as string;
         const hasTicketNumber = !!et.ticket_number;
         const isAdminApproved = !!et.approved_by_admin_id;
         // Locked = has ticket number OR admin has approved it
@@ -2712,6 +2571,8 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
     if (rid && invoicedBatchLockedIdSet.has(rid)) return false;
     if (isAdmin) return true;
     return !!(user?.id && selectedTicket.userId === user.id);
+  // findMatchingTicketRecord is recreated each render; its only input (existingTickets) is listed.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTicket, existingTickets, isAdmin, user?.id, invoicedBatchLockedIdSet]);
 
   // Get or create service ticket record ID when a ticket is selected
@@ -2754,9 +2615,6 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
   // Apply header_overrides so admin-edited approved tickets show correct data in list and when opened
   const ticketsWithNumbers = useMemo(() => {
     return tickets.map(ticket => {
-      // Check if this is a demo ticket (all entries are demo; empty = not demo)
-      const isDemoTicket = ticket.entries.length > 0 && ticket.entries.every(entry => entry.is_demo === true);
-      
       // Use pre-matched record from merge (avoids duplicate ticket numbers when one record matched multiple base tickets)
       const matchedId = (ticket as { _matchedRecordId?: string | null })._matchedRecordId;
       const existing = (matchedId && existingTickets
@@ -2768,7 +2626,6 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
       const ov = (existing as { header_overrides?: Record<string, string | number> })?.header_overrides;
       // Apply header_overrides when present (user or admin saved overrides).
       // For drafts, ov reflects user's saved overrides; for approved, admin edits.
-      const isDraftNoNumber = !existing?.ticket_number;
       const ticketWithOverrides = ov ? applyHeaderOverridesToTicket(ticket, ov) : ticket;
       
       // If there's an existing ticket number and NOT trashed, use it (even for demo tickets)
@@ -2787,6 +2644,8 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
         displayTicketNumber: `${ticket.userInitials}_${yearPart}XXX`
       };
     });
+  // findMatchingTicketRecord is recreated each render; its only input (existingTickets) is listed.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tickets, existingTickets, isAdmin]);
 
   // Helper: classify a ticket into draft/submitted/approved category
@@ -2847,6 +2706,8 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
       if (a.submittedCount === 0 && b.submittedCount > 0) return 1;
       return a.name.localeCompare(b.name);
     });
+  // classifyTicketStatus/findMatchingTicketRecord are per-render helpers over existingTickets, which ticketsWithNumbers already tracks.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdmin, ticketsWithNumbers, startDate, endDate, selectedCustomerId, employees, showDiscarded]);
 
   // Tickets for the expanded employee's inline view
@@ -2881,6 +2742,8 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
     grouped.submitted.sort(sortByTicketNumberDesc);
     grouped.approved.sort(sortByTicketNumberDesc);
     return grouped;
+  // classifyTicketStatus/findMatchingTicketRecord are per-render helpers over existingTickets, which is listed.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expandedEmployeeId, isAdmin, ticketsWithNumbers, startDate, endDate, selectedCustomerId, existingTickets]);
 
   // Filter and sort tickets
@@ -3069,6 +2932,8 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
     }
 
     return result;
+  // effectiveSort* are plain aliases of sortField/sortDirection (listed); findMatchingTicketRecord's input existingTickets is listed.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ticketsWithNumbers, selectedCustomerId, selectedUserId, activeTab, existingTickets, sortField, sortDirection, isAdmin, user?.id, showDiscarded, startDate, endDate, expandedEmployeeId, searchTerm, needsReceiptFilterIds]);
 
   // Ticket record IDs for expense totals query (only tickets that have a DB record)
@@ -3078,6 +2943,8 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
         .map(t => findMatchingTicketRecord(t)?.id)
         .filter((id): id is string => !!id)
     )];
+  // findMatchingTicketRecord is recreated each render; its only input (existingTickets) is listed.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filteredTickets, existingTickets]);
 
   const { data: expenseTotalsByRecordId = {} } = useQuery({
@@ -3368,6 +3235,8 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
       }
     });
     return { totalHours, st, tt, ft, so, fo, expenseTotal };
+  // findMatchingTicketRecord is recreated each render; existingTickets changes already flow through filteredTickets.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filteredTickets, selectedTicketId, liveHoursForSelectedTicket, liveExpenseTotalForSelected, expenseTotalsByRecordId]);
 
   // Close panel when selected ticket is no longer in filtered list; refresh when ticket data changes (e.g. entry deleted from calendar)
@@ -3420,6 +3289,9 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
         }
       }
     }
+  // Sync only when the ticket list / selection changes; adding editedEntryOverrides or the per-render helpers would
+  // re-run this on every edit and clobber in-progress service rows.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, showDiscarded, filteredTickets, selectedTicket, currentTicketRecordId]);
 
   // Toggle sort function - saves to localStorage per user
@@ -3798,7 +3670,7 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
     };
     {
       const ov = (existingRecord?.header_overrides as Record<string, string | number> | null) ?? {};
-      const useOverride = (ovVal: string | number | undefined, fallback: string) => {
+      const pickOverride = (ovVal: string | number | undefined, fallback: string) => {
         const s = (ovVal != null ? String(ovVal).trim() : '');
         return (s !== '' && s !== '_') ? s : fallback;
       };
@@ -3824,23 +3696,23 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
       const initialToShow = (isFrozen || Object.keys(ov).length > 0)
         ? {
             ...initialEditable,
-            customerName: useOverride(ov.customer_name, initialEditable.customerName),
-            address: useOverride(ov.address, initialEditable.address),
-            cityState: useOverride(ov.city_state, initialEditable.cityState),
-            zipCode: useOverride(ov.zip_code, initialEditable.zipCode),
-            phone: useOverride(ov.phone, initialEditable.phone),
-            email: useOverride(ov.email, initialEditable.email),
-            contactName: useOverride(ov.contact_name, initialEditable.contactName),
-            serviceLocation: useOverride(ov.service_location, initialEditable.serviceLocation),
-            locationCode: useOverride(ov.location_code, initialEditable.locationCode),
-            poNumber: useOverride(ov.po_number, initialEditable.poNumber),
+            customerName: pickOverride(ov.customer_name, initialEditable.customerName),
+            address: pickOverride(ov.address, initialEditable.address),
+            cityState: pickOverride(ov.city_state, initialEditable.cityState),
+            zipCode: pickOverride(ov.zip_code, initialEditable.zipCode),
+            phone: pickOverride(ov.phone, initialEditable.phone),
+            email: pickOverride(ov.email, initialEditable.email),
+            contactName: pickOverride(ov.contact_name, initialEditable.contactName),
+            serviceLocation: pickOverride(ov.service_location, initialEditable.serviceLocation),
+            locationCode: pickOverride(ov.location_code, initialEditable.locationCode),
+            poNumber: pickOverride(ov.po_number, initialEditable.poNumber),
             approver: finalApprover,
             poAfe: finalPoAfe,
             cc: finalCc,
             other: finalOther,
-            techName: useOverride(ov.tech_name, initialEditable.techName),
-            projectNumber: useOverride(ov.project_number, initialEditable.projectNumber),
-            date: useOverride(ov.date, initialEditable.date),
+            techName: pickOverride(ov.tech_name, initialEditable.techName),
+            projectNumber: pickOverride(ov.project_number, initialEditable.projectNumber),
+            date: pickOverride(ov.date, initialEditable.date),
           }
         : initialEditable;
       setEditableTicket(initialToShow);
@@ -3928,7 +3800,7 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
       const ticketUpdated = ticketRecord?.updated_at ? new Date(ticketRecord.updated_at).getTime() : 0;
       const useEntryValues = !hasApprovedTicketNumber && (entryMaxUpdated > ticketUpdated);
 
-      const useOverride = (ovVal: string | number | undefined, fallback: string) => {
+      const pickOverride = (ovVal: string | number | undefined, fallback: string) => {
         const s = (ovVal != null ? String(ovVal).trim() : '');
         return (s !== '' && s !== '_') ? s : fallback;
       };
@@ -3954,23 +3826,23 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
               emptyIfUnderscore(isPlaceholder(ovOther) && initialEditable.other ? initialEditable.other : ovOther),
             ];
         merged = {
-          customerName: useOverride(ov.customer_name, initialEditable.customerName),
-          address: useOverride(ov.address, initialEditable.address),
-          cityState: useOverride(ov.city_state, initialEditable.cityState),
-          zipCode: useOverride(ov.zip_code, initialEditable.zipCode),
-          phone: useOverride(ov.phone, initialEditable.phone),
-          email: useOverride(ov.email, initialEditable.email),
-          contactName: useOverride(ov.contact_name, initialEditable.contactName),
-          serviceLocation: useOverride(ov.service_location, initialEditable.serviceLocation),
-          locationCode: useOverride(ov.location_code, initialEditable.locationCode),
-          poNumber: useOverride(ov.po_number, initialEditable.poNumber),
+          customerName: pickOverride(ov.customer_name, initialEditable.customerName),
+          address: pickOverride(ov.address, initialEditable.address),
+          cityState: pickOverride(ov.city_state, initialEditable.cityState),
+          zipCode: pickOverride(ov.zip_code, initialEditable.zipCode),
+          phone: pickOverride(ov.phone, initialEditable.phone),
+          email: pickOverride(ov.email, initialEditable.email),
+          contactName: pickOverride(ov.contact_name, initialEditable.contactName),
+          serviceLocation: pickOverride(ov.service_location, initialEditable.serviceLocation),
+          locationCode: pickOverride(ov.location_code, initialEditable.locationCode),
+          poNumber: pickOverride(ov.po_number, initialEditable.poNumber),
           approver: finalApprover,
           poAfe: finalPoAfe,
           cc: finalCc,
           other: finalOther,
-          techName: useOverride(ov.tech_name, initialEditable.techName),
-          projectNumber: useOverride(ov.project_number, initialEditable.projectNumber),
-          date: useOverride(ov.date, initialEditable.date),
+          techName: pickOverride(ov.tech_name, initialEditable.techName),
+          projectNumber: pickOverride(ov.project_number, initialEditable.projectNumber),
+          date: pickOverride(ov.date, initialEditable.date),
           approverNotes: initialEditable.approverNotes,
         };
       } else {
@@ -5964,20 +5836,6 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
                   textTransform: 'uppercase',
                   letterSpacing: '0.5px',
                 };
-                const expenseFieldErrorOutline: React.CSSProperties = {
-                  borderColor: '#ef5350',
-                  borderWidth: 2,
-                  boxShadow: '0 0 0 1px rgba(239, 83, 80, 0.35)',
-                };
-                const expenseIssueBannerStyle: React.CSSProperties = {
-                  marginBottom: '10px',
-                  padding: '8px 10px',
-                  backgroundColor: 'rgba(239, 83, 80, 0.1)',
-                  borderRadius: '6px',
-                  fontSize: '13px',
-                  color: '#ef5350',
-                  lineHeight: 1.4,
-                };
                 const sectionStyle: React.CSSProperties = {
                   backgroundColor: 'var(--bg-secondary)',
                   borderRadius: '8px',
@@ -6279,7 +6137,6 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                         {serviceRows.map((row, index) => {
                           const isEntryOverridden = !!editedEntryOverrides[row.id];
-                          const isManualRow = row.id.startsWith('new-');
                           return (
                           <div 
                             key={row.id} 

@@ -20,7 +20,6 @@ import {
   invoiceFilenameForDownload,
   invoiceWorkflowsService,
   type InvoiceWorkflowRow,
-  type InvoiceWorkflowStatus,
   invoiceStatusHistoryService,
 } from '../services/supabaseServices';
 import {
@@ -2280,8 +2279,8 @@ export default function Invoices() {
   });
   const defaultGrouping: DateRangeGrouping = 'bi-weekly';
 
-  useEffect(() => { try { localStorage.setItem('ionex-inv-customer', selectedCustomerId); } catch {} }, [selectedCustomerId]);
-  useEffect(() => { try { localStorage.setItem('ionex-inv-project', selectedProjectId); } catch {} }, [selectedProjectId]);
+  useEffect(() => { try { localStorage.setItem('ionex-inv-customer', selectedCustomerId); } catch { /* ignore: storage unavailable */ } }, [selectedCustomerId]);
+  useEffect(() => { try { localStorage.setItem('ionex-inv-project', selectedProjectId); } catch { /* ignore: storage unavailable */ } }, [selectedProjectId]);
 
 
   // Fetch approved tickets ready for export (filtered by date range to match Service Tickets Approved tab)
@@ -2677,7 +2676,7 @@ export default function Invoices() {
     }
 
     return ticketList;
-  }, [billableEntries, employees, approvedRecords, customers, projects]);
+  }, [billableEntries, employees, approvedRecords, customers, projects, allInvoicedTicketIds]);
 
   const ticketsForCustomer = useMemo(() => {
     let list = tickets;
@@ -2708,16 +2707,6 @@ export default function Invoices() {
       (customers?.find((c: { id: string }) => c.id === ticket.customerId)?.name ?? '').toUpperCase().includes('CNRL'),
     [customers]
   );
-
-  const projectFilterCustomerIsCnrl = useMemo(() => {
-    if (!selectedProjectId) return false;
-    const proj = projects?.find((p: { id: string; customer_id?: string | null }) => p.id === selectedProjectId);
-    const cid = proj?.customer_id;
-    if (!cid) return false;
-    return (customers?.find((c: { id: string; name?: string }) => c.id === cid)?.name ?? '')
-      .toUpperCase()
-      .includes('CNRL');
-  }, [selectedProjectId, projects, customers]);
 
   const invoiceFilterProject = useMemo(() => {
     if (!selectedProjectId) return undefined;
@@ -2825,7 +2814,6 @@ export default function Invoices() {
   type InvoiceTab = 'helper' | 'pending' | 'needs_approval' | 'ready' | 'submitted' | 'approved' | 'invoiced' | 'settings';
   const [activeTab, setActiveTab] = useState<InvoiceTab>('helper');
   const showInvoiced = activeTab === 'invoiced';
-  const setShowInvoiced = (v: boolean) => setActiveTab(v ? 'invoiced' : 'pending');
   const [invoiceSearchQuery, setInvoiceSearchQuery] = useState('');
   const [invoiceStatusFilter, setInvoiceStatusFilter] = useState<string>('all');
   const [invoiceTicketModalTicket, setInvoiceTicketModalTicket] = useState<InvoiceTicketModalTicket | null>(null);
@@ -2906,7 +2894,7 @@ export default function Invoices() {
   const [wizardBulkToast, setWizardBulkToast] = useState<{ customer: string; persistIds: string[] } | null>(null);
   /** Toast surfaced after the wizard downloads a PDF (batch or combined). Informational only. */
   const [wizardDownloadToast, setWizardDownloadToast] = useState<string | null>(null);
-  const [wizardStepProgress, setWizardStepProgress] = useState<Record<string, WizardStepProgress>>(() => {
+  const [, setWizardStepProgress] = useState<Record<string, WizardStepProgress>>(() => {
     try {
       const raw = localStorage.getItem('ionex-wizard-step-progress');
       return raw ? JSON.parse(raw) : {};
@@ -2914,18 +2902,11 @@ export default function Invoices() {
       return {};
     }
   });
-  const updateWizardProgress = useCallback((groupId: string, patch: Partial<WizardStepProgress>) => {
-    setWizardStepProgress((prev) => {
-      const next = { ...prev, [groupId]: { ...prev[groupId], ...patch } };
-      try { localStorage.setItem('ionex-wizard-step-progress', JSON.stringify(next)); } catch {}
-      return next;
-    });
-  }, []);
   const clearWizardProgressForGroup = useCallback((groupId: string) => {
     setWizardStepProgress((prev) => {
       const next = { ...prev };
       delete next[groupId];
-      try { localStorage.setItem('ionex-wizard-step-progress', JSON.stringify(next)); } catch {}
+      try { localStorage.setItem('ionex-wizard-step-progress', JSON.stringify(next)); } catch { /* ignore: storage unavailable */ }
       return next;
     });
   }, []);
@@ -3320,6 +3301,8 @@ export default function Invoices() {
     });
 
     return result;
+  // selectedProjectId kept so grouping recomputes on project filter change (pre-existing behavior).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uninvoicedTicketsForCustomer, selectedCustomerId, isCNRL, selectedProjectId, getGroupingForTicket, isTicketCnrl, invoicedMarkRows]);
 
   /**
@@ -5373,71 +5356,6 @@ export default function Invoices() {
     }
   };
 
-  const handleExportForInvoicing = async () => {
-    setExportError(null);
-    const total = uninvoicedGroups.reduce((sum, g) => sum + g.tickets.length, 0);
-    let processed = 0;
-
-    setExportProgress({ current: 0, total, label: 'Preparing...' });
-
-    try {
-      for (let i = 0; i < uninvoicedGroups.length; i++) {
-        const { key, tickets: groupTickets } = uninvoicedGroups[i];
-        setExportProgress({
-          current: processed,
-          total,
-          label: `Processing group ${i + 1}/${uninvoicedGroups.length} (${groupTickets.length} ticket(s))`,
-        });
-
-        const blobs: Blob[] = [];
-        const allExpenses: Array<{ expense_type: string; description: string; quantity: number; rate: number; unit?: string }> = [];
-
-        for (const ticket of groupTickets) {
-          const t = ticket as ServiceTicket & { recordId?: string; headerOverrides?: unknown };
-          const recordId = t.recordId;
-          let expenses: Array<{ expense_type: string; description: string; quantity: number; rate: number; unit?: string }> = [];
-          if (recordId) {
-            try {
-              expenses = await serviceTicketExpensesService.getByTicketId(recordId);
-              allExpenses.push(...expenses);
-            } catch {
-              expenses = [];
-            }
-          }
-          const result = await generateAndStorePdf(ticket, expenses, {
-            uploadToStorage: false,
-            downloadLocally: false,
-          });
-          blobs.push(result.blob);
-          processed++;
-          setExportProgress({ current: processed, total, label: `Generating PDF ${processed}/${total}` });
-        }
-
-        try {
-          const groupId = getGroupId(uninvoicedGroups[i]);
-          const persistId = resolvedPersistGroupId(uninvoicedGroups[i], invoicedMarkRows);
-          const summaryNo = await ensureSummaryNo(uninvoicedGroups[i], persistId);
-          const summaryPdf = await generateBatchSummaryPdf(groupTickets, allExpenses, pendingLabourNotes[groupId], summaryNo);
-          blobs.unshift(summaryPdf);
-        } catch (err) {
-          console.warn('Failed to generate summary PDF:', err);
-        }
-
-        if (blobs.length > 0) {
-          const merged = await mergePdfBlobs(blobs);
-          const filename = getInvoicePdfFilename(key, groupTickets, summaryNoForGroup(uninvoicedGroups[i]));
-          saveAs(merged, filename);
-          }
-      }
-
-      setExportProgress(null);
-    } catch (err) {
-      console.error('Export error:', err);
-      setExportError(err instanceof Error ? err.message : 'Export failed');
-      setExportProgress(null);
-    }
-  };
-
   if (!isAdmin || !user) {
     return (
       <div style={{ padding: '24px', color: 'var(--text-secondary)' }}>
@@ -7078,9 +6996,6 @@ export default function Invoices() {
                   // --- Pre-flight blockers (hard-gate before download) ---
                   const blockers: { id: string; message: string; deepLinkTab?: InvoiceTab }[] = [];
                   const t0 = activeGroup.tickets[0] as ServiceTicket & { recordProjectId?: string } | undefined;
-                  const acCustId = t0?.customerId ?? '';
-                  const acProjId = t0?.recordProjectId ?? t0?.projectId ?? '';
-                  const acPeriodGrouping = cnrlPeriodGrouping(getGroupingForTicket(acCustId, acProjId));
                   // Use the same is-accumulating predicate the rest of the UI uses (Pending vs Ready
                   // split, batch indicators), which honors the admin force-ready override. Without
                   // this, a batch marked ready early still trips the accumulating blocker here even
@@ -8565,26 +8480,6 @@ export default function Invoices() {
                 ? `${sectionBatchNoun.charAt(0).toUpperCase()}${sectionBatchNoun.slice(1)} ${batchIndex + 1} of ${section.groups.length}`
                 : null;
               const batchApprover = getApproverForGroupKey(key);
-              const isCnrlPeriodGroup = key.periodKey && key.approverCode && key.approverCode !== key.periodKey;
-              const hasMissingPoAfe =
-                isCnrlPeriodGroup &&
-                groupTickets.some((t) => {
-                  const k = getInvoiceGroupKey(
-                    {
-                      projectId: (t as ServiceTicket & { recordProjectId?: string }).recordProjectId ?? t.projectId,
-                      projectName: t.projectName,
-                      projectNumber: t.projectNumber,
-                      location: t.location,
-                      projectApproverPoAfe: (t as ServiceTicket & { projectApproverPoAfe?: string }).projectApproverPoAfe,
-                      projectLocation: (t as ServiceTicket & { projectLocation?: string }).projectLocation,
-                      projectOther: (t as ServiceTicket & { projectOther?: string }).projectOther,
-                      customerInfo: t.customerInfo,
-                      entries: t.entries,
-                    },
-                    (t as ServiceTicket & { headerOverrides?: unknown }).headerOverrides as { approver_po_afe?: string; approver?: string; po_afe?: string; cc?: string; other?: string; service_location?: string } | undefined
-                  );
-                  return !(k.poAfe || '').trim();
-                });
               const firstTicket = groupTickets[0];
               const custIdForPeriod = firstTicket?.customerId ?? '';
               const projIdForPeriod =

@@ -2,7 +2,7 @@ import React, { useState, useRef, useMemo, Fragment, useEffect } from 'react';
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { userExpensesService, serviceTicketExpensesService, employeesService } from '../services/supabaseServices';
 import { supabase } from '../lib/supabaseClient';
 import { optimizeImage } from '../utils/imageOptimizer';
@@ -258,12 +258,8 @@ const initialReceiptForm: ReceiptFormState = {
   lineItems: [newLineItem()],
 };
 
-const ST_NEEDS_RECEIPT_TICKET_IDS_KEY = 'ionex_st_needs_receipt_record_ids';
-const ST_PENDING_OPEN_RECORD_KEY = 'ionex_st_pending_open_record';
-
 export default function Expenses() {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const { user, isAdmin } = useAuth();
   const { isDemoMode } = useDemoMode();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -280,7 +276,7 @@ export default function Expenses() {
     } catch { return 'receipts'; }
   });
   useEffect(() => {
-    try { localStorage.setItem('ionex-expenses-tab', activeExpensesTab); } catch {}
+    try { localStorage.setItem('ionex-expenses-tab', activeExpensesTab); } catch { /* ignore: storage unavailable (private mode / quota) */ }
   }, [activeExpensesTab]);
   // Brief inline notice surfaced when switching to the Auto tab cancels an in-progress
   // receipt link. Auto-clears after 4 seconds.
@@ -472,7 +468,6 @@ export default function Expenses() {
   const [pendingReceiptTypeFilter, setPendingReceiptTypeFilter] = useState<string>('all');
   const [pendingReceiptDescFilter, setPendingReceiptDescFilter] = useState<string>('');
   const [pendingReceiptCollapsed, setPendingReceiptCollapsed] = useState<boolean>(true);
-  const [expenseManagementCollapsed, setExpenseManagementCollapsed] = useState<boolean>(true);
 
   /**
    * Only expense types that genuinely require a receipt before payroll reimbursement.
@@ -675,27 +670,6 @@ export default function Expenses() {
     setHotelAttachAutofillBusy(false);
     setHotelAttachError(null);
     setHotelAttachSaving(false);
-  };
-
-  const openHotelAttachModal = (row: any) => {
-    setHotelAttachTarget({
-      serviceTicketExpenseId: String(row.id),
-      serviceTicketId: String(row.service_ticket_id),
-      description: String(row.description || 'Hotel'),
-      quantity: Number(row.quantity) || 1,
-      rate: Number(row.rate) || 0,
-    });
-    setHotelAttachForm({
-      description: String(row.description || 'Hotel'),
-      amount: '',
-      gst: '',
-      expense_date: new Date().toISOString().split('T')[0],
-    });
-    setHotelAttachFile(null);
-    setHotelAttachPreviewUrl(null);
-    setHotelAttachAutofillNote(null);
-    setHotelAttachAutofillBusy(false);
-    setHotelAttachError(null);
   };
 
   const handleHotelAttachSave = async () => {
@@ -1390,18 +1364,6 @@ export default function Expenses() {
   // Expense Approvals shows everyone's expenses (admin's own are auto-approved)
   const mergedAdminExpensesForApproval = mergedAdminExpenses;
 
-  const adminEmployeeOptions = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const e of mergedAdminExpensesForApproval as any[]) {
-      const id = String(e._userId ?? '');
-      if (!id) continue;
-      if (!map.has(id)) map.set(id, String(e._employeeName || 'Unknown'));
-    }
-    return [...map.entries()]
-      .map(([id, name]) => ({ id, name }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [mergedAdminExpensesForApproval]);
-
   const expenseTypeOf = (exp: any): string => {
     if (exp._source === 'receipt') return 'Receipt';
     const t = String(exp.expense_type || 'Other');
@@ -1650,7 +1612,6 @@ export default function Expenses() {
       groups[groups.length - 1].items.push(exp);
     }
     return groups;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mergedAdminExpensesForApproval, contractorByUserId]);
 
   const reconcileGroupedByPayPeriod = useMemo(
@@ -5811,8 +5772,6 @@ export default function Expenses() {
                               const actual = Number(row.actual_cost) || 0;
                               const total = actual > 0 ? actual : qty * rate;
                               const category = expenseTypeOf(row);
-                              const u = row.service_tickets?.user;
-                              const empName = u ? `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.email || 'Unknown' : 'Unknown';
                               return (
                                 <tr key={`contractor-row-${row.id}`} style={{ borderBottom: '1px solid var(--border-color)' }}>
                                   <td style={{ padding: '10px 16px', color: 'var(--text-secondary)' }}>{row._date || '—'}</td>

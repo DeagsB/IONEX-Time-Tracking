@@ -8,25 +8,7 @@ import { timeEntriesService, projectsService, employeesService, customersService
 import SearchableSelect, { SearchableSelectRef } from '../components/SearchableSelect';
 import { supabase } from '../lib/supabaseClient';
 import { getEntryHoursOnDate, getEntryOverlapSecondsOnDate } from '../utils/timeEntryUtils';
-import { getProjectApproverPoAfe, getProjectHeaderFields } from '../utils/serviceTickets';
-
-interface TimeEntry {
-  id: string;
-  project_id?: string;
-  date: string;
-  start_time?: string;
-  end_time?: string;
-  hours: number;
-  description?: string;
-  project?: any;
-}
-
-interface Project {
-    id: string;
-    name: string;
-  customer_id?: string;
-  color?: string;
-}
+import { getProjectHeaderFields } from '../utils/serviceTickets';
 
 export default function WeekView() {
   const { user, isAdmin } = useAuth();
@@ -42,12 +24,11 @@ export default function WeekView() {
   const cameFromPayroll = searchParams.get('from') === 'payroll';
   // Only allow admins to view other users' calendars
   const effectiveUserId = (isAdmin && viewUserId) ? viewUserId : user?.id;
-  const [currentProject, setCurrentProject] = useState<string>('Time Tracking Software');
   const [viewMode, setViewMode] = useState<'week' | 'list' | 'timesheet'>('week');
   const [currentTime, setCurrentTime] = useState(Date.now());
   
   // Zoom level: number of divisions per hour (2=halves, 4=quarters, 5=fifths, 6=sixths, etc.)
-  const [divisionsPerHour, setDivisionsPerHour] = useState(4);
+  const [divisionsPerHour] = useState(4);
   
   // Row height: height of each hour row in pixels (default 60px, can be adjusted)
   const [rowHeight, setRowHeight] = useState(60);
@@ -662,7 +643,8 @@ export default function WeekView() {
       calendarScrollRef.current.scrollTop = scrollPosition;
       lastScrollTop.current = scrollPosition;
     }
-  }, []); // Run once on mount
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Run once on mount: initial scroll only, must not jump when rowHeight changes
 
   // Handle scroll to hide/show header
   useEffect(() => {
@@ -687,26 +669,6 @@ export default function WeekView() {
     scrollContainer.addEventListener('scroll', handleScroll, { passive: true });
     return () => scrollContainer.removeEventListener('scroll', handleScroll);
   }, [headerVisible]);
-
-  const zoomIn = () => {
-    if (divisionsPerHour < 12) {
-      setDivisionsPerHour(prev => {
-        const newValue = prev + 1;
-        console.log(`🔍 Zoom IN: ${prev} → ${newValue} divisions per hour (${60/newValue} min blocks)`);
-        return newValue;
-      });
-    }
-  };
-
-  const zoomOut = () => {
-    if (divisionsPerHour > 2) {
-      setDivisionsPerHour(prev => {
-        const newValue = prev - 1;
-        console.log(`🔍 Zoom OUT: ${prev} → ${newValue} divisions per hour (${60/newValue} min blocks)`);
-        return newValue;
-      });
-    }
-  };
 
   // Increase row height (makes calendar boxes taller for more detail)
   const increaseRowHeight = () => {
@@ -1352,7 +1314,6 @@ export default function WeekView() {
 
     const handleMouseMove = (e: MouseEvent) => {
       const deltaY = e.clientY - draggingEntry.startY;
-      const minutesPerPixel = 60 / rowHeight; // 1 minute per pixel
       
       // Calculate new height (minimum 30px)
       const newHeight = Math.max(30, draggingEntry.originalHeight + deltaY);
@@ -1404,7 +1365,7 @@ export default function WeekView() {
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseup', handleMouseUp);
     };
-  }, [draggingEntry, updateTimeEntryMutation]);
+  }, [draggingEntry, rowHeight, updateTimeEntryMutation]);
 
   // Handle move-drag: drag entry to another day/time slot
   const HEADER_HEIGHT = 50;
@@ -1499,6 +1460,8 @@ export default function WeekView() {
       document.removeEventListener('mouseup', handleMouseUp);
       document.body.style.cursor = '';
     };
+  // handleEntryClick is recreated each render; listeners are re-bound on every drag-state change, so it is never stale here.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [moveStart, movingEntry, rowHeight, updateTimeEntryMutation]);
 
   // Get time entry position and height for rendering on grid

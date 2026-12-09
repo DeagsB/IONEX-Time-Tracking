@@ -4,7 +4,6 @@ import {
   parseYmdAtNoon,
   payPeriodBoundsForDate as periodBoundsForDate,
   payPeriodIndexFor as periodIndexFor,
-  payPeriodStartForIndex as periodStartForIndex,
 } from '../utils/payPeriod';
 
 /**
