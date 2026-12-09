@@ -3979,7 +3979,7 @@ export default function ServiceTickets({ modalOnlyMode, pendingOpenRecord }: { m
       setEditableTicket(merged);
       initialEditableTicketRef.current = { ...merged };
 
-      if (isFrozen && ov && (typeof ov.rate_rt === 'number' || typeof ov.rate_tt === 'number' || typeof ov.rate_ft === 'number')) {
+      if (isFrozen && ov && ['rate_rt', 'rate_tt', 'rate_ft', 'rate_shop_ot', 'rate_field_ot'].some((k) => typeof ov[k] === 'number')) {
         const displayTicket = applyHeaderOverridesToTicket(ticket, ov);
         setSelectedTicket(displayTicket);
       }

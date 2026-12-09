@@ -56,12 +56,14 @@ export default function Employees() {
       const fieldPayRate = isPanelShop 
         ? (isAdmin && data.field_pay_rate ? parseFloat(data.field_pay_rate) : shopPayRate)
         : (data.field_pay_rate ? parseFloat(data.field_pay_rate) : 30.00);
+      const rtRate = isPanelShop ? null : (data.rt_rate ? parseFloat(data.rt_rate) : 110.00);
       const ftRate = isPanelShop ? null : (data.ft_rate ? parseFloat(data.ft_rate) : 140.00);
       
       // Calculate OT rates as 1.5x base rates
       const shopOtPayRate = shopPayRate * 1.5;
       const fieldOtPayRate = fieldPayRate * 1.5;
-      const shopOtRate = isPanelShop ? null : (ftRate ? ftRate * 1.5 : 210.00);
+      // Shop OT bills at 1.5x the shop (RT) rate; only Field OT derives from the field rate.
+      const shopOtRate = rtRate == null ? null : rtRate * 1.5;
       const fieldOtRate = isPanelShop ? null : (ftRate ? ftRate * 1.5 : 210.00);
       
       const employeeData = {
@@ -72,7 +74,7 @@ export default function Employees() {
         position: data.position || null,
         status: data.status || 'active',
         wage_rate: data.wage_rate ? parseFloat(data.wage_rate) : 25.00,
-        rt_rate: isPanelShop ? null : (data.rt_rate ? parseFloat(data.rt_rate) : 110.00),
+        rt_rate: rtRate,
         tt_rate: isPanelShop ? null : (data.tt_rate ? parseFloat(data.tt_rate) : 85.00),
         ft_rate: ftRate,
         shop_ot_rate: shopOtRate,
@@ -113,12 +115,14 @@ export default function Employees() {
       const fieldPayRate = isPanelShop 
         ? (isAdmin && data.field_pay_rate ? parseFloat(data.field_pay_rate) : shopPayRate)
         : (data.field_pay_rate ? parseFloat(data.field_pay_rate) : 30.00);
+      const rtRate = isPanelShop ? null : (data.rt_rate ? parseFloat(data.rt_rate) : 110.00);
       const ftRate = isPanelShop ? null : (data.ft_rate ? parseFloat(data.ft_rate) : 140.00);
       
       // Calculate OT rates as 1.5x base rates
       const shopOtPayRate = shopPayRate * 1.5;
       const fieldOtPayRate = fieldPayRate * 1.5;
-      const shopOtRate = isPanelShop ? null : (ftRate ? ftRate * 1.5 : 210.00);
+      // Shop OT bills at 1.5x the shop (RT) rate; only Field OT derives from the field rate.
+      const shopOtRate = rtRate == null ? null : rtRate * 1.5;
       const fieldOtRate = isPanelShop ? null : (ftRate ? ftRate * 1.5 : 210.00);
       
       const employeeData: any = {
@@ -128,7 +132,7 @@ export default function Employees() {
         position: data.position || null,
         status: data.status || 'active',
         wage_rate: existingEmployee?.wage_rate || 25.00, // Preserve existing wage_rate
-        rt_rate: isPanelShop ? null : (data.rt_rate ? parseFloat(data.rt_rate) : 110.00),
+        rt_rate: rtRate,
         tt_rate: isPanelShop ? null : (data.tt_rate ? parseFloat(data.tt_rate) : 85.00),
         ft_rate: ftRate,
         shop_ot_rate: shopOtRate,
@@ -460,7 +464,7 @@ export default function Employees() {
               </div>
                 </div>
                 <div style={{ marginTop: '10px', padding: '10px', backgroundColor: 'var(--bg-secondary)', borderRadius: '4px', fontSize: '0.9em', color: 'var(--text-secondary)' }}>
-                  <strong>Calculated OT Rates:</strong> Shop OT = ${(parseFloat(formData.ft_rate) || 140) * 1.5}.00, Field OT = ${(parseFloat(formData.ft_rate) || 140) * 1.5}.00
+                  <strong>Calculated OT Rates:</strong> Shop OT = ${((parseFloat(formData.rt_rate) || 110) * 1.5).toFixed(2)}, Field OT = ${((parseFloat(formData.ft_rate) || 140) * 1.5).toFixed(2)}
                 </div>
               </>
             )}
